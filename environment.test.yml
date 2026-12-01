@@ -1,0 +1,11 @@
+# Tests only (CI and local): no speech or language models, no Plaud login, no network.
+name: plaud_transcripts_test
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy
+  - pytest
+  - pip
+  - pip:
+      - mcp==2.3.0

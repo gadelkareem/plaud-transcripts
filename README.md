@@ -254,6 +254,16 @@ take a config entry like this, with the full path:
 { "mcpServers": { "plaud-library": { "command": "/full/path/to/plaud_transcripts/mcp.sh" } } }
 ```
 
+## Tests
+
+The tests use made-up data and need no models, Plaud login or network. GitHub runs them on
+every push to `main` and on pull requests.
+
+```sh
+conda env create -f environment.test.yml
+conda run -n plaud_transcripts_test python -m pytest tests
+```
+
 ## Limits
 
 - Plaud's public API is read-only: transcripts made here cannot be uploaded back into
