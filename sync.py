@@ -20,6 +20,7 @@ import platform
 import re
 import shutil
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -123,11 +124,28 @@ def access_token(force_refresh: bool = False) -> str:
     return tokens["access_token"]
 
 
+# Plaud's docs mention 10 requests a minute: stay under it.
+MAX_CALLS_PER_MINUTE = 8
+_calls: list[float] = []  # start times of the API calls made in the last minute
+
+
+def _throttle() -> None:
+    """Wait until another API call fits in the per-minute budget."""
+    while True:
+        now = time.monotonic()
+        _calls[:] = [t for t in _calls if now - t < 60]
+        if len(_calls) < MAX_CALLS_PER_MINUTE:
+            _calls.append(now)
+            return
+        time.sleep(60 - (now - _calls[0]))
+
+
 def api_get(path: str) -> dict:
     """GET an API path, refreshing the token once on 401 and retrying transient errors."""
     refreshed = False
     last: Exception | None = None
     for attempt in range(5):
+        _throttle()
         token = access_token()
         req = urllib.request.Request(
             API_BASE + path, headers={**_extra_headers(), "Authorization": f"Bearer {token}"}
@@ -145,6 +163,10 @@ def api_get(path: str) -> dict:
             if err.code not in (429, 500, 502, 503, 504):
                 raise
             last = err
+            if err.code == 429:  # over the limit: wait as told, or a full minute
+                wait = (err.headers or {}).get("Retry-After", "")
+                time.sleep(int(wait) if wait.isdigit() else 60)
+                continue
         except (urllib.error.URLError, TimeoutError, ConnectionError) as err:
             last = err
         time.sleep(2 ** attempt)
@@ -288,11 +310,20 @@ def load_manifest() -> dict:
         return {}
 
 
+_write_lock = threading.RLock()  # the main run and the Watcher both write these files
+
+
+def snapshot(manifest: dict) -> dict:
+    """A copy that is safe to walk while the other thread adds or changes entries."""
+    return {key: dict(entry) for key, entry in list(manifest.items())}
+
+
 def save_manifest(manifest: dict) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = MANIFEST.with_suffix(".tmp")
-    tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, MANIFEST)
+    with _write_lock:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = MANIFEST.with_suffix(".tmp")
+        tmp.write_text(json.dumps(snapshot(manifest), ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, MANIFEST)
 
 
 def write_transcript(entry: dict, segments: list[dict], summary: str) -> None:
@@ -345,8 +376,8 @@ TIMESTAMP_NAME = re.compile(r"^\d{4}-\d\d-\d\d[ _T]\d\d")  # Plaud's default nam
 
 def add_title_hints(manifest: dict) -> None:
     """Recordings with no real title (nothing to summarise) get one that says why."""
-    for entry in manifest.values():
-        if entry.get("source") not in ("plaud", "whisper"):
+    for entry in list(manifest.values()):
+        if entry.get("id") in _working or entry.get("source") not in ("plaud", "whisper"):
             continue
         if entry.get("title") or not TIMESTAMP_NAME.match(entry.get("name") or ""):
             continue
@@ -367,8 +398,9 @@ _working: dict[str, str] = {}  # recording id -> what is being done to it right 
 
 def progress_of(entry: dict) -> str:
     """What the viewer shows for a recording that is not finished ("" when it is)."""
-    if entry["id"] in _working:
-        return _working[entry["id"]]
+    doing = _working.get(entry["id"])
+    if doing:
+        return doing
     if entry.get("source") in ("plaud", "whisper"):
         return ""
     return "Waiting for transcription" if entry.get("audio") else "Waiting for audio"
@@ -381,16 +413,22 @@ def working(manifest: dict, entry: dict, what: str) -> None:
 
 
 def build_viewer(manifest: dict) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    rows = sorted(manifest.values(), key=lambda e: e.get("start_utc") or "", reverse=True)
-    # `progress` is only for the viewer; it is never saved in the manifest.
-    rows = [{**e, "progress": progress_of(e)} if progress_of(e) else e for e in rows]
-    (DATA_DIR / "index.js").write_text(
-        "window.PLAUD_INDEX = " + json.dumps(rows, ensure_ascii=False) + ";\n"
-        f"window.PLAUD_BUILT = {json.dumps(datetime.now().astimezone().strftime('%Y-%m-%d %H:%M'))};\n",
-        encoding="utf-8",
-    )
-    shutil.copyfile(ROOT / "viewer.html", LIBRARY / "index.html")
+    with _write_lock:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        rows = sorted(snapshot(manifest).values(), key=lambda e: e.get("start_utc") or "", reverse=True)
+        # `progress` is only for the viewer; it is never saved in the manifest.
+        for row in rows:
+            doing = progress_of(row)
+            if doing:
+                row["progress"] = doing
+        tmp = DATA_DIR / "index.js.tmp"
+        tmp.write_text(
+            "window.PLAUD_INDEX = " + json.dumps(rows, ensure_ascii=False) + ";\n"
+            f"window.PLAUD_BUILT = {json.dumps(datetime.now().astimezone().strftime('%Y-%m-%d %H:%M'))};\n",
+            encoding="utf-8",
+        )
+        os.replace(tmp, DATA_DIR / "index.js")  # the viewer never reads a half-written file
+        shutil.copyfile(ROOT / "viewer.html", LIBRARY / "index.html")
 
 
 # ----------------------------------------------------------------------------- whisper
@@ -602,6 +640,73 @@ def drop_repeats(segs: list[dict], run: int = 3) -> list[dict]:
 
 
 # ----------------------------------------------------------------------------- main
+def update_entry(entry: dict, rec: dict) -> None:
+    """Copy what Plaud's list says about a recording into its manifest entry."""
+    entry.setdefault("base", base_name(rec))
+    when = parse_utc(rec.get("start_at")) or parse_utc(rec.get("created_at"))
+    entry.update({
+        "name": rec.get("name") or entry["base"],
+        "duration_ms": rec.get("duration") or 0,
+        "start_utc": when.isoformat(timespec="seconds") if when else "",
+        "start_local": when.astimezone().strftime("%Y-%m-%d %H:%M") if when else "",
+    })
+
+
+def fetch_new(manifest: dict, since_ms: int | None, args) -> None:
+    """Download recordings that are new, or still have no audio, so the viewer lists them.
+
+    Leaves alone everything the main run may be working on: it only touches
+    entries that have neither audio nor a transcript. The next run transcribes them.
+    """
+    for rec in list_recordings(since_ms):
+        old = manifest.get(rec["id"])
+        if old and (old.get("audio") or old.get("source") in ("plaud", "whisper")):
+            continue
+        entry = old if old is not None else {"id": rec["id"]}
+        update_entry(entry, rec)
+        _working[entry["id"]] = "Downloading"
+        manifest[entry["id"]] = entry
+        try:
+            build_viewer(manifest)
+            sync_one(rec, entry, args)
+            entry.pop("error", None)
+            if old is None:
+                log(f"    new recording fetched: {entry['base']}")
+        except NotLoggedIn:
+            raise
+        except Exception as err:  # the next run retries it
+            entry["error"] = str(err)
+            log(f"    new recording {entry['base']} failed: {err}")
+        finally:
+            _working.pop(entry["id"], None)
+        save_manifest(manifest)
+
+
+class Watcher(threading.Thread):
+    """Keeps checking Plaud while the main run is busy with local models, which can
+    take hours. It starts after the first pass, so only one thread calls the API."""
+
+    def __init__(self, manifest: dict, since_ms: int | None, args, interval: float):
+        super().__init__(daemon=True)
+        self.manifest, self.since_ms, self.args, self.interval = manifest, since_ms, args, interval
+        self._done = threading.Event()
+
+    def run(self) -> None:
+        while not self._done.wait(self.interval):
+            try:
+                fetch_new(self.manifest, self.since_ms, self.args)
+                build_viewer(self.manifest)  # moves the viewer's "last sync" time on
+            except NotLoggedIn:
+                return  # the next run reports it
+            except Exception as err:
+                log(f"    check for new recordings failed: {err}")
+
+    def stop(self) -> None:
+        self._done.set()
+        if self.is_alive():
+            self.join()  # let a download in progress finish
+
+
 def sync_one(rec: dict, entry: dict, args) -> None:
     """Download audio and Plaud's transcript for one recording (no local transcription)."""
     need_audio = not (entry.get("audio") and (LIBRARY / entry["audio"]).exists())
@@ -663,19 +768,14 @@ def main() -> int:
     manifest = load_manifest()
     failures: list[tuple[str, str]] = []
     interrupted = False
+    interval = max(60, int(os.environ.get("SYNC_INTERVAL", "3600")))
+    watcher = Watcher(manifest, since_ms, args, interval)
 
     try:
         # Pass 1: audio + Plaud transcripts (fast).
         for i, rec in enumerate(recordings, 1):
             entry = manifest.setdefault(rec["id"], {"id": rec["id"]})
-            entry.setdefault("base", base_name(rec))
-            when = parse_utc(rec.get("start_at")) or parse_utc(rec.get("created_at"))
-            entry.update({
-                "name": rec.get("name") or entry["base"],
-                "duration_ms": rec.get("duration") or 0,
-                "start_utc": when.isoformat(timespec="seconds") if when else "",
-                "start_local": when.astimezone().strftime("%Y-%m-%d %H:%M") if when else "",
-            })
+            update_entry(entry, rec)
             settled = entry.get("source") in ("plaud", "whisper") and not (
                 args.force_local or (args.refresh and entry.get("source") == "whisper")
             )
@@ -696,6 +796,8 @@ def main() -> int:
             _working.pop(entry["id"], None)
             save_manifest(manifest)
         build_viewer(manifest)
+        if not args.limit:  # a limited run is a test: fetch nothing outside it
+            watcher.start()
 
         def needs_local(entry: dict) -> bool:
             if args.no_local or not entry.get("audio"):
@@ -868,6 +970,8 @@ def main() -> int:
     except KeyboardInterrupt:
         interrupted = True
         log("\nStopped. Run again to continue where it left off.")
+    finally:
+        watcher.stop()
 
     add_title_hints(manifest)
     save_manifest(manifest)

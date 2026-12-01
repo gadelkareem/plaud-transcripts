@@ -233,7 +233,7 @@
     if (!shown.length) list.appendChild(el("p", "empty", ITEMS.length ? "Nothing matches." : "No recordings yet. Run ./run.sh"));
     var hours = shown.reduce(function (a, it) { return a + (it.duration_ms || 0); }, 0) / 3600000;
     $("count").textContent = shown.length + " of " + ITEMS.length + " recordings · " + hours.toFixed(1) + " h" +
-      (window.PLAUD_BUILT ? " · updated " + window.PLAUD_BUILT : "");
+      (window.PLAUD_BUILT ? " · last sync " + window.PLAUD_BUILT : "");
   }
 
   // The page state lives in the URL hash, so Back / Forward and copied links work.
@@ -542,7 +542,8 @@
     render();
   });
 
-  // The sync rewrites data/index.js while it works. Read it again every minute, so new
+  // The sync rewrites data/index.js at every check and while it works. Read it again every
+  // 15 seconds, and as soon as the tab is looked at again, so new
   // recordings and the progress of unfinished ones show up without a reload.
   function stateOf(it) {
     return [it.progress, it.source, it.chars, it.title, it.has_summary, it.speakers, it.audio, (it.tags || []).join()].join("|");
@@ -568,11 +569,17 @@
       var it = ITEMS.filter(function (x) { return x.id === selected; })[0];
       var audio = document.querySelector("#doc audio");
       // Not while it plays: drawing the page again would stop the audio.
-      if (it && stateOf(it) !== drawn && !(audio && !audio.paused)) draw(selected);
+      if (it && stateOf(it) !== drawn && !(audio && !audio.paused)) {
+        var at = audio ? audio.currentTime : 0;
+        draw(selected);
+        var next = document.querySelector("#doc audio");
+        if (at && next) { next.preload = "metadata"; next.currentTime = at; }   // keep the place
+      }
     };
     document.head.appendChild(s);
   }
-  setInterval(refresh, 60000);
+  setInterval(refresh, 15000);
+  document.addEventListener("visibilitychange", refresh);
 
   applyHash();
 })();

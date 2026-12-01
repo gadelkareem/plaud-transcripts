@@ -116,7 +116,7 @@ Settings go in a `.env` file next to `docker-compose.yml`:
 
 | Variable | Purpose |
 | --- | --- |
-| `SYNC_INTERVAL` | Seconds between runs (default 3600). |
+| `SYNC_INTERVAL` | Seconds between runs (default 3600). A long run also checks for new recordings this often, and lists them with their audio. |
 | `SYNC_ARGS` | Extra `sync.py` options, for example `--limit 3` for a first test. |
 | `VIEWER_BIND` | `127.0.0.1` (default, this PC only) or `0.0.0.0` (home network). |
 | `VIEWER_PORT` | Viewer port (default 8765). |
