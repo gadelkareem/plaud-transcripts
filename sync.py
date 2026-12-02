@@ -338,7 +338,8 @@ def write_transcript(entry: dict, segments: list[dict], summary: str) -> None:
         f"- Duration: {fmt_clock(entry.get('duration_ms') or 0)}",
         f"- Audio: ../{entry['audio']}" if entry.get("audio") else "- Audio: not downloaded",
         f"- Transcript by: {source}" + (f" ({entry['language']})" if entry.get("language") else ""),
-        f"- Plaud id: {entry['id']}",
+        (f"- Source: Google Drive ({entry.get('device') or 'unknown device'}), file id {entry.get('gdrive_id')}"
+         if entry.get("origin") == "gdrive" else f"- Plaud id: {entry['id']}"),
         "",
     ]
     if summary:
@@ -379,7 +380,8 @@ def add_title_hints(manifest: dict) -> None:
     for entry in list(manifest.values()):
         if entry.get("id") in _working or entry.get("source") not in ("plaud", "whisper"):
             continue
-        if entry.get("title") or not TIMESTAMP_NAME.match(entry.get("name") or ""):
+        generic = TIMESTAMP_NAME.match(entry.get("name") or "") or entry.get("origin") == "gdrive"
+        if entry.get("title") or not generic:
             continue
         data = read_transcript(entry)
         words = " ".join(seg["t"] for seg in data["segments"]).split()
@@ -682,6 +684,62 @@ def fetch_new(manifest: dict, since_ms: int | None, args) -> None:
         save_manifest(manifest)
 
 
+def fetch_gdrive(manifest: dict, limit: int | None = None) -> int:
+    """Download audio files that are new in the Google Drive folder (see gdrive.py).
+
+    Only downloads and lists them; the normal passes transcribe them like any recording
+    without a Plaud transcript. Nothing in Drive is changed. Returns how many were added.
+    """
+    import gdrive
+
+    if not gdrive.enabled():
+        return 0
+    seen, by_md5 = gdrive.known(manifest)
+    added = 0
+    for item in gdrive.list_files():
+        if item["id"] in seen:
+            continue
+        twin = by_md5.get(item["md5"]) if item["md5"] else None
+        if twin is not None:  # the same audio under another Drive id: remember it, import nothing
+            twin.setdefault("gdrive_same", []).append(item["id"])
+            seen.add(item["id"])
+            save_manifest(manifest)
+            log(f"    Google Drive: {item['path']} is a copy of {twin['base']}, skipped")
+            continue
+        if limit is not None and added >= limit:
+            break
+        AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+        ext = Path(item["name"]).suffix.lower()
+        tmp = AUDIO_DIR / f".gdrive-{item['id']}{ext}"
+        try:
+            gdrive.download(item["id"], tmp)
+            rec = gdrive.recording_for(item, tmp)
+            entry = {"id": rec["id"]}
+            update_entry(entry, rec)
+            rel = f"audio/{entry['base']}{ext}"
+            os.replace(tmp, LIBRARY / rel)
+            entry.update(audio=rel, origin="gdrive", device=gdrive.device_of(item["path"]),
+                         gdrive_id=item["id"], gdrive_path=item["path"], md5=item["md5"],
+                         checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+            manifest[entry["id"]] = entry
+            seen.add(item["id"])
+            if item["md5"]:
+                by_md5[item["md5"]] = entry
+            added += 1
+            save_manifest(manifest)
+            log(f"    Google Drive: new recording fetched: {entry['base']} ({entry['device']})")
+        finally:
+            tmp.unlink(missing_ok=True)
+    return added
+
+
+def gdrive_recordings(manifest: dict, limit: int | None = None) -> list[dict]:
+    """Imported Drive recordings, newest first, as the records the passes walk."""
+    entries = [e for e in list(manifest.values()) if e.get("origin") == "gdrive"]
+    entries.sort(key=lambda e: e.get("start_utc") or "", reverse=True)
+    return [{"id": e["id"]} for e in entries[:limit]]
+
+
 class Watcher(threading.Thread):
     """Keeps checking Plaud while the main run is busy with local models, which can
     take hours. It starts after the first pass, so only one thread calls the API."""
@@ -695,6 +753,10 @@ class Watcher(threading.Thread):
         while not self._done.wait(self.interval):
             try:
                 fetch_new(self.manifest, self.since_ms, self.args)
+                try:
+                    fetch_gdrive(self.manifest)
+                except Exception as err:
+                    log(f"    Google Drive check failed: {err}")
                 build_viewer(self.manifest)  # moves the viewer's "last sync" time on
             except NotLoggedIn:
                 return  # the next run reports it
@@ -795,6 +857,14 @@ def main() -> int:
                 log(f"    failed: {err}")
             _working.pop(entry["id"], None)
             save_manifest(manifest)
+        # Optional second source: a Google Drive folder. From here on its recordings go
+        # through the same passes as Plaud's.
+        try:
+            fetch_gdrive(manifest, args.limit)
+        except Exception as err:  # Drive being unreachable must not stop the Plaud work
+            failures.append(("Google Drive", str(err)))
+            log(f"Google Drive: {err}")
+        recordings = recordings + gdrive_recordings(manifest, args.limit)
         build_viewer(manifest)
         if not args.limit:  # a limited run is a test: fetch nothing outside it
             watcher.start()

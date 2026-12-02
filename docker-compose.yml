@@ -21,11 +21,18 @@ services:
       WHISPER_THREADS: ${WHISPER_THREADS:-0}
       WHISPER_DETECT_EVERY: ${WHISPER_DETECT_EVERY:-4}
       DIARIZE: ${DIARIZE:-1}
+      # Optional: also import audio files from a Google Drive folder (README, Google Drive).
+      GDRIVE_FOLDER_ID: ${GDRIVE_FOLDER_ID:-}
+      GDRIVE_REMOTE: ${GDRIVE_REMOTE:-gdrive}
+      GDRIVE_DEVICE: ${GDRIVE_DEVICE:-phone}
     volumes:
       - ./library:/app/library
       - models:/models
       # The Plaud login made on the PC; read-write because the token is refreshed in place.
       - ${PLAUD_TOKEN_DIR:-${USERPROFILE}/.plaud}:/plaud
+      # rclone's config with the Google Drive login; read-write because rclone refreshes
+      # the token in place. An empty folder is fine while GDRIVE_FOLDER_ID is not set.
+      - ${RCLONE_CONFIG_DIR:-./rclone}:/rclone
 
   viewer:
     image: nginx:1.29-alpine

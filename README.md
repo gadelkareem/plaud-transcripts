@@ -125,6 +125,8 @@ Settings go in a `.env` file next to `docker-compose.yml`:
 | `PLAUD_TOKEN_DIR` | Folder with `tokens.json` (default `%USERPROFILE%\.plaud`). |
 | `WHISPER_MODEL`, `WHISPER_THREADS`, `WHISPER_DETECT_EVERY`, `DIARIZE` | As in the table below. |
 
+| `GDRIVE_FOLDER_ID`, `GDRIVE_REMOTE`, `GDRIVE_DEVICE`, `RCLONE_CONFIG_DIR` | Optional Google Drive source, see [Google Drive folder](#google-drive-folder-optional). |
+
 MCP server for an AI assistant on the same PC (the container must be running). Give your
 MCP client this command:
 
@@ -196,6 +198,53 @@ and carries on.
 | `NO_OPEN=1` | Do not open the viewer when the run ends. |
 | `NO_LOGIN=1` | Never open the browser login (unattended runs); fail with a message instead. |
 
+## Google Drive folder (optional)
+
+Recordings made with something else (a phone's or a watch's voice recorder, for example)
+can join the same library: put the audio files in a Google Drive folder and every run
+downloads the new ones. They are then handled like a Plaud recording without a Plaud
+transcript: local Whisper, speaker labels, title, summary and tags. Nothing in Drive is
+changed or deleted.
+
+The feature is off until `GDRIVE_FOLDER_ID` is set. Downloads are done by
+[rclone](https://rclone.org/drive/), which is in the conda environments and the Docker image.
+
+1. Log in to Google once, read-only. On a computer with a browser:
+
+   ```
+   rclone config create gdrive drive scope=drive.readonly
+   ```
+
+   Your browser opens; approve, and rclone saves the login in its config file
+   (`rclone config file` shows where). For Docker, copy that file to
+   `rclone/rclone.conf` next to `docker-compose.yml` (the folder is git-ignored; another
+   folder: `RCLONE_CONFIG_DIR`). It holds your Drive login: keep it private.
+
+   No rclone on the PC? The image has it. This prints a link to open in a browser and
+   asks for the code Google shows:
+
+   ```
+   docker compose run --rm sync rclone config create gdrive drive scope=drive.readonly config_is_local=false
+   ```
+2. Set the folder: `GDRIVE_FOLDER_ID=<id>` in `.env` (Docker) or the environment. The id is
+   the last part of the folder's URL, `https://drive.google.com/drive/folders/<id>`.
+3. Run as usual (`docker compose up -d --build`, `./run.sh`, ...).
+
+| Environment variable | Purpose |
+| --- | --- |
+| `GDRIVE_FOLDER_ID` | The Drive folder to import from. Empty: the feature is off. |
+| `GDRIVE_REMOTE` | Name of the rclone remote (default `gdrive`). |
+| `GDRIVE_DEVICE` | Label for files in the folder itself (default `phone`). Files in a subfolder are labelled with the subfolder's name, for example `watch`. |
+| `RCLONE_CONFIG` | rclone's own setting: where its config file is (in Docker: `/rclone/rclone.conf`). |
+
+- A file is imported once: it is recognised by its Drive file id, and by its MD5 if the
+  same audio is uploaded again. Files with the same name are separate recordings.
+- The recording time is the one stored inside the audio file; if the recorder wrote none,
+  the file's modified time in Drive.
+- The viewer and the MCP server show these recordings as "From Google Drive" with the
+  device label; searching for the label finds them.
+- Deleting a file in Drive does not remove it from the library.
+
 ## Files
 
 Audio and transcript share a name, so they can be matched without the viewer:
@@ -206,7 +255,7 @@ library/transcripts/2026-11-09_1213_<name>_<id>.md
 ```
 
 The date and time are the local recording start. `library/data/manifest.json` maps
-every Plaud id to its files.
+every Plaud id to its files (recordings from Google Drive have the id `gdrive-<file id>`).
 
 ## Languages
 

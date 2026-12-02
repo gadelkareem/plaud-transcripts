@@ -6,12 +6,13 @@ RUN micromamba install -y -n base -f /tmp/environment.yml && micromamba clean --
 
 # Model cache lives in a volume; created here so the volume gets the right owner.
 USER root
-RUN mkdir -p /models /plaud /app/library && chown -R $MAMBA_USER:$MAMBA_USER /models /plaud /app
+RUN mkdir -p /models /plaud /rclone /app/library && chown -R $MAMBA_USER:$MAMBA_USER /models /plaud /rclone /app
 USER $MAMBA_USER
 
 ENV HF_HOME=/models \
     PLAUD_LIBRARY=/app/library \
     PLAUD_TOKEN_FILE=/plaud/tokens.json \
+    RCLONE_CONFIG=/rclone/rclone.conf \
     NO_OPEN=1 \
     NO_LOGIN=1 \
     PYTHONUNBUFFERED=1 \
@@ -19,6 +20,6 @@ ENV HF_HOME=/models \
     PATH=/opt/conda/bin:$PATH
 
 WORKDIR /app
-COPY --chown=$MAMBA_USER:$MAMBA_USER sync.py summarize.py diarize.py mcp_server.py loop.py viewer.html ./
+COPY --chown=$MAMBA_USER:$MAMBA_USER sync.py summarize.py diarize.py gdrive.py mcp_server.py loop.py viewer.html ./
 
 CMD ["python", "loop.py"]

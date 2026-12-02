@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Optional second source: audio files in a Google Drive folder (phone or watch voice
+recordings, for example). New files are downloaded into the library and then handled
+exactly like a Plaud recording that has no Plaud transcript: local Whisper, speaker
+labels, title, summary and tags.
+
+Off unless GDRIVE_FOLDER_ID is set. The download is done by rclone (https://rclone.org),
+which must have a Google Drive remote; make it with the read-only scope
+(`drive.readonly`) so nothing in Drive can be changed. This module only lists and
+downloads: it never writes to, renames or deletes anything in Drive.
+
+GDRIVE_FOLDER_ID   the folder's id (the last part of its URL); empty = feature off
+GDRIVE_REMOTE      name of the rclone remote (default "gdrive")
+GDRIVE_DEVICE      label for files in the folder itself (default "phone"); files in a
+                   subfolder are labelled with the subfolder's name ("watch", ...)
+RCLONE_CONFIG      rclone's own setting: where its config file is
+
+Files are told apart by their Drive file id, and by MD5 as a second check, so a file is
+imported once even if it is renamed, moved, or uploaded again.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+AUDIO_EXTENSIONS = {".m4a", ".mp3", ".wav", ".aac", ".ogg", ".opus", ".flac", ".mp4", ".caf", ".amr", ".3gp", ".wma", ".qta"}
+ID_PREFIX = "gdrive-"
+LIST_TIMEOUT = 300
+DOWNLOAD_TIMEOUT = 3600
+
+
+class DriveError(Exception):
+    pass
+
+
+def folder_id() -> str:
+    return os.environ.get("GDRIVE_FOLDER_ID", "").strip()
+
+
+def enabled() -> bool:
+    return bool(folder_id())
+
+
+def _remote() -> str:
+    return (os.environ.get("GDRIVE_REMOTE", "").strip() or "gdrive").rstrip(":") + ":"
+
+
+def _rclone(*args: str, timeout: int) -> str:
+    exe = shutil.which("rclone")
+    if not exe:
+        raise DriveError("rclone is not installed (it is in environment.yml; update the conda environment)")
+    try:
+        done = subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise DriveError(f"rclone {args[0]} timed out after {timeout}s") from None
+    if done.returncode:
+        lines = [line for line in done.stderr.strip().splitlines() if line.strip()]
+        raise DriveError(f"rclone {args[0]} failed: {lines[-1] if lines else 'no message'}")
+    return done.stdout
+
+
+def list_files() -> list[dict]:
+    """Audio files in the folder and its subfolders: {id, name, path, size, md5, modified}."""
+    out = _rclone("lsjson", "--recursive", "--files-only", "--hash", "--fast-list",
+                  "--drive-root-folder-id", folder_id(), _remote(), timeout=LIST_TIMEOUT)
+    files = []
+    for item in json.loads(out or "[]"):
+        if not item.get("ID") or Path(item.get("Name") or "").suffix.lower() not in AUDIO_EXTENSIONS:
+            continue
+        files.append({
+            "id": item["ID"],
+            "name": item["Name"],
+            "path": item.get("Path") or item["Name"],
+            "size": item.get("Size") or 0,
+            "md5": ((item.get("Hashes") or {}).get("md5") or "").lower(),
+            "modified": item.get("ModTime") or "",
+        })
+    return files
+
+
+def download(file_id: str, dest: Path) -> None:
+    """Download one file by its Drive id (names can repeat in Drive, ids cannot)."""
+    part = dest.with_name(dest.name + ".part")
+    part.unlink(missing_ok=True)
+    try:
+        _rclone("backend", "copyid", _remote(), file_id, str(part), timeout=DOWNLOAD_TIMEOUT)
+        if not part.is_file() or not part.stat().st_size:
+            raise DriveError("the download is empty")
+        os.replace(part, dest)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def probe(path: Path) -> tuple[str, int]:
+    """(recording start as UTC ISO text or "", duration in ms) from the file's own metadata."""
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return "", 0
+    try:
+        done = subprocess.run(
+            [exe, "-v", "error", "-show_entries", "format=duration:format_tags=creation_time",
+             "-of", "json", str(path)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        fmt = json.loads(done.stdout or "{}").get("format") or {}
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return "", 0
+    tags = {key.lower(): value for key, value in (fmt.get("tags") or {}).items()}
+    try:
+        duration_ms = int(float(fmt.get("duration") or 0) * 1000)
+    except ValueError:
+        duration_ms = 0
+    return tags.get("creation_time") or "", duration_ms
+
+
+def device_of(path: str) -> str:
+    """Files in a subfolder are labelled with its name; the rest with GDRIVE_DEVICE."""
+    parts = [p for p in path.replace("\\", "/").split("/") if p]
+    label = parts[0] if len(parts) > 1 else os.environ.get("GDRIVE_DEVICE", "").strip() or "phone"
+    return re.sub(r"\s+", " ", label).strip().lower()[:30]
+
+
+def _utc(text: str) -> datetime | None:
+    try:
+        when = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+
+
+def recording_for(item: dict, audio: Path) -> dict:
+    """A record shaped like one from Plaud's list, so the rest of the pipeline is shared.
+
+    The recording time is the one stored inside the audio file; if the recorder wrote
+    none, the file's modified time in Drive.
+    """
+    created, duration_ms = probe(audio)
+    when = _utc(created) or _utc(item.get("modified") or "") or datetime.now(timezone.utc)
+    return {
+        "id": ID_PREFIX + item["id"],
+        "name": Path(item["name"]).stem,
+        "start_at": when.astimezone(timezone.utc).isoformat(timespec="seconds"),
+        "duration": duration_ms,
+    }
+
+
+def known(manifest: dict) -> tuple[set[str], dict[str, dict]]:
+    """Drive ids already handled, and imported entries by MD5."""
+    ids: set[str] = set()
+    by_md5: dict[str, dict] = {}
+    for entry in list(manifest.values()):
+        if entry.get("origin") != "gdrive":
+            continue
+        ids.add(entry.get("gdrive_id") or "")
+        ids.update(entry.get("gdrive_same") or [])
+        if entry.get("md5"):
+            by_md5[entry["md5"]] = entry
+    return ids, by_md5

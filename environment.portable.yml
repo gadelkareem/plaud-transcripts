@@ -6,6 +6,8 @@ channels:
 dependencies:
   - python=3.11
   - ffmpeg
+  # Only used when GDRIVE_FOLDER_ID is set: downloads recordings from a Google Drive folder.
+  - rclone
   - pip
   - pip:
       # Local LLM (GGUF models) for titles, summaries and tags. The prebuilt CPU build from

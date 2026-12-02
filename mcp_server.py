@@ -70,6 +70,9 @@ def _brief(entry: dict) -> dict:
         "transcript_chars": entry.get("chars") or 0,
         "has_summary": bool(entry.get("has_summary")),
         "tags": entry.get("tags") or [],
+        # Where the audio came from: "plaud", or "gdrive" with the device ("phone", "watch", ...).
+        "origin": entry.get("origin") or "plaud",
+        "device": entry.get("device") or "",
     }
 
 

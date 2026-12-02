@@ -4,6 +4,8 @@ channels:
 dependencies:
   - python=3.11
   - ffmpeg
+  # Only used when GDRIVE_FOLDER_ID is set: downloads recordings from a Google Drive folder.
+  - rclone
   - pip
   - pip:
       # Local Whisper on Apple Silicon (used for recordings Plaud has not transcribed).
