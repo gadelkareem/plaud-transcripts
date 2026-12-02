@@ -34,6 +34,25 @@ services:
       # the token in place. An empty folder is fine while GDRIVE_FOLDER_ID is not set.
       - ${RCLONE_CONFIG_DIR:-./rclone}:/rclone
 
+  # The library's MCP server over HTTP for other computers on the home network (README, MCP).
+  # Off unless MCP_TOKEN is set in .env: without a token it exits at once.
+  mcp:
+    image: plaud-transcripts
+    container_name: plaud-mcp
+    restart: on-failure
+    depends_on:
+      - sync
+    command: ["python", "mcp_http.py"]
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+      MCP_TOKEN: ${MCP_TOKEN:-}
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-media.local:*,localhost:*,127.0.0.1:*}
+    ports:
+      # Plain HTTP with a token only. Never forward this port to the internet.
+      - "${MCP_BIND:-127.0.0.1}:${MCP_PORT:-8770}:8770"
+    volumes:
+      - ./library:/app/library:ro
+
   viewer:
     image: nginx:1.29-alpine
     container_name: plaud-viewer
