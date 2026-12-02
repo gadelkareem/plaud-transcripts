@@ -718,7 +718,7 @@ def fetch_gdrive(manifest: dict, limit: int | None = None) -> int:
             update_entry(entry, rec)
             rel = f"audio/{entry['base']}{ext}"
             os.replace(tmp, LIBRARY / rel)
-            entry.update(audio=rel, origin="gdrive", device=gdrive.device_of(item["path"]),
+            entry.update(audio=rel, origin="gdrive", device=gdrive.device_of(item["path"], LIBRARY / rel),
                          gdrive_id=item["id"], gdrive_path=item["path"], md5=item["md5"],
                          checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
             manifest[entry["id"]] = entry

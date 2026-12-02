@@ -85,6 +85,18 @@ def test_subfolder_names_the_device(library, drive, monkeypatch):
     assert gdrive.device_of("Recording.m4a") == "iphone"
 
 
+def test_watch_voice_memo_is_told_by_its_encoder_tag(monkeypatch, tmp_path):
+    monkeypatch.delenv("GDRIVE_DEVICE", raising=False)
+    audio = tmp_path / "a.m4a"
+    monkeypatch.setattr(gdrive, "encoder_of", lambda path: "com.apple.VoiceMemos (Watch Version 27.2 (Build 1))")
+    assert gdrive.device_of("Recording.m4a", audio) == "watch"
+    assert gdrive.device_of("Folder/Recording.m4a", audio) == "folder"  # a subfolder wins
+    monkeypatch.setattr(gdrive, "encoder_of", lambda path: "com.apple.VoiceMemos (iPhone Version 27.2)")
+    assert gdrive.device_of("Recording.m4a", audio) == "phone"
+    monkeypatch.setattr(gdrive, "encoder_of", lambda path: "")
+    assert gdrive.device_of("Recording.m4a", audio) == "phone"
+
+
 def test_drive_is_only_listed_and_downloaded(library, drive):
     drive["files"] = [drive_file("AAA111", "Recording.m4a", "m1")]
     sync.fetch_gdrive({})

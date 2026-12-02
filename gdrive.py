@@ -118,10 +118,31 @@ def probe(path: Path) -> tuple[str, int]:
     return tags.get("creation_time") or "", duration_ms
 
 
-def device_of(path: str) -> str:
-    """Files in a subfolder are labelled with its name; the rest with GDRIVE_DEVICE."""
+def encoder_of(path: Path) -> str:
+    """The file's "encoder" tag ("com.apple.VoiceMemos (Watch Version ...)"), or ""."""
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return ""
+    try:
+        done = subprocess.run([exe, "-v", "error", "-show_entries", "format_tags=encoder",
+                               "-of", "json", str(path)],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        tags = (json.loads(done.stdout or "{}").get("format") or {}).get("tags") or {}
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return ""
+    return str({key.lower(): value for key, value in tags.items()}.get("encoder") or "")
+
+
+def device_of(path: str, audio: Path | None = None) -> str:
+    """A subfolder's name wins. Otherwise Apple Voice Memos says in its encoder tag that
+    it ran on a Watch; anything else gets GDRIVE_DEVICE (default "phone")."""
     parts = [p for p in path.replace("\\", "/").split("/") if p]
-    label = parts[0] if len(parts) > 1 else os.environ.get("GDRIVE_DEVICE", "").strip() or "phone"
+    if len(parts) > 1:
+        label = parts[0]
+    elif audio is not None and re.search(r"VoiceMemos \(Watch\b", encoder_of(audio)):
+        label = "watch"
+    else:
+        label = os.environ.get("GDRIVE_DEVICE", "").strip() or "phone"
     return re.sub(r"\s+", " ", label).strip().lower()[:30]
 
 

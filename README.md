@@ -124,7 +124,6 @@ Settings go in a `.env` file next to `docker-compose.yml`:
 | `HF_HUB_OFFLINE=1` | Set once the models are downloaded: no more calls to Hugging Face. |
 | `PLAUD_TOKEN_DIR` | Folder with `tokens.json` (default `%USERPROFILE%\.plaud`). |
 | `WHISPER_MODEL`, `WHISPER_THREADS`, `WHISPER_DETECT_EVERY`, `DIARIZE` | As in the table below. |
-
 | `GDRIVE_FOLDER_ID`, `GDRIVE_REMOTE`, `GDRIVE_DEVICE`, `RCLONE_CONFIG_DIR` | Optional Google Drive source, see [Google Drive folder](#google-drive-folder-optional). |
 
 MCP server for an AI assistant on the same PC (the container must be running). Give your
@@ -220,12 +219,38 @@ The feature is off until `GDRIVE_FOLDER_ID` is set. Downloads are done by
    `rclone/rclone.conf` next to `docker-compose.yml` (the folder is git-ignored; another
    folder: `RCLONE_CONFIG_DIR`). It holds your Drive login: keep it private.
 
-   No rclone on the PC? The image has it. This prints a link to open in a browser and
-   asks for the code Google shows:
+   No rclone on the PC? The image has it, and the container can run the login if its
+   login page is reachable from your browser. (`rclone config create ... config_is_local=false`
+   does not work here: it asks for a token made by `rclone authorize` on another machine.)
+   Save the two lines below as `fwd.py` (rclone's login page listens only on the container's
+   loopback; this forwards it), then run the command and open the link it prints in the
+   browser on the same PC:
 
    ```
-   docker compose run --rm sync rclone config create gdrive drive scope=drive.readonly config_is_local=false
+   import socket, threading
+   def pipe(a, b):
+       try:
+           while (d := a.recv(65536)): b.sendall(d)
+       except OSError: pass
+       finally:
+           for s in (a, b):
+               try: s.shutdown(socket.SHUT_RDWR)
+               except OSError: pass
+   srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+   srv.bind(("0.0.0.0", 53683)); srv.listen(5)
+   while True:
+       c, _ = srv.accept(); u = socket.create_connection(("127.0.0.1", 53682))
+       threading.Thread(target=pipe, args=(c, u), daemon=True).start()
+       threading.Thread(target=pipe, args=(u, c), daemon=True).start()
    ```
+
+   ```
+   docker compose run --rm --no-deps -T -p 127.0.0.1:53682:53683 -v "${PWD}:/fw:ro" sync bash -c "python /fw/fwd.py & exec rclone config create gdrive drive scope=drive.readonly"
+   ```
+
+   The container's log prints `http://127.0.0.1:53682/auth?state=...`; approve in the
+   browser and the command ends by itself, with the login in `rclone/rclone.conf`.
+   (Windows PowerShell; run it from a folder that holds only `fwd.py`, not the project folder.)
 2. Set the folder: `GDRIVE_FOLDER_ID=<id>` in `.env` (Docker) or the environment. The id is
    the last part of the folder's URL, `https://drive.google.com/drive/folders/<id>`.
 3. Run as usual (`docker compose up -d --build`, `./run.sh`, ...).
@@ -234,7 +259,7 @@ The feature is off until `GDRIVE_FOLDER_ID` is set. Downloads are done by
 | --- | --- |
 | `GDRIVE_FOLDER_ID` | The Drive folder to import from. Empty: the feature is off. |
 | `GDRIVE_REMOTE` | Name of the rclone remote (default `gdrive`). |
-| `GDRIVE_DEVICE` | Label for files in the folder itself (default `phone`). Files in a subfolder are labelled with the subfolder's name, for example `watch`. |
+| `GDRIVE_DEVICE` | Label for files in the folder itself (default `phone`). Files in a subfolder are labelled with the subfolder's name, for example `watch`. Apple Voice Memos files recorded on an Apple Watch are labelled `watch` from the file's encoder tag. |
 | `RCLONE_CONFIG` | rclone's own setting: where its config file is (in Docker: `/rclone/rclone.conf`). |
 
 - A file is imported once: it is recognised by its Drive file id, and by its MD5 if the
