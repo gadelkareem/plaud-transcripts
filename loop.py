@@ -54,6 +54,12 @@ def run_once() -> int:
 
 def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # docker stop
+    try:
+        import rename
+
+        rename.serve()  # speaker renaming from the viewer (nginx forwards /api/ here)
+    except Exception as err:  # the sync loop matters more than this
+        print(f"Speaker renaming is off: {err}", flush=True)
     while True:
         try:
             run_once()

@@ -45,6 +45,8 @@
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; max-height: 148px; overflow-y: auto; }
   .chip { height: 28px; padding: 0 10px; font-size: 12px; }
   .chip.clear { color: var(--none); border-color: var(--none); }
+  .chip.edit { padding: 0 7px; border-color: transparent; opacity: .6; }
+  .chip.edit:hover { opacity: 1; }
   .chip small { opacity: .7; margin-inline-start: 5px; font-weight: 400; }
   .count { color: var(--muted); font-size: 12px; margin: 12px 8px 0; font-variant-numeric: tabular-nums; }
   .list { overflow-y: auto; flex: 1; padding: 0 8px 12px; }
@@ -460,16 +462,41 @@
       if (order.length) {
         var who = el("div", "speakers");
         who.appendChild(el("span", "label", order.length + (order.length === 1 ? " speaker" : " speakers")));
-        if (order.length > 1) order.forEach(function (sp) {
-          var c = el("button", "chip", sp);
-          c.appendChild(el("small", null, Math.round(100 * talk[sp] / total) + "%"));
-          c.title = "Show only " + sp + " (click again to show everyone)";
-          c.onclick = function () {
-            if (only[sp]) delete only[sp]; else only[sp] = true;
-            c.classList.toggle("on", !!only[sp]);
-            rows.forEach(function (r, i) { r.style.display = picked(data.segments[i]) ? "" : "none"; });
+        function rename(sp) {
+          var name = window.prompt("Name for " + sp + " in this recording (every line of " + sp + " changes):", sp);
+          if (name === null || !name.trim() || name.trim() === sp) return;
+          var req = new XMLHttpRequest();
+          req.open("POST", "api/rename");
+          req.setRequestHeader("Content-Type", "application/json");
+          req.onload = function () {
+            var res = {};
+            try { res = JSON.parse(req.responseText); } catch (e) {}
+            if (req.status !== 200) { window.alert("Not renamed: " + (res.error || "the viewer cannot reach the sync container (HTTP " + req.status + ")")); return; }
+            data.segments.forEach(function (s) { if (s.sp === sp) s.sp = res.name; });
+            draw(id);
           };
-          who.appendChild(c);
+          req.onerror = function () { window.alert("Not renamed: renaming works only on the Docker viewer, not from a file."); };
+          req.send(JSON.stringify({ id: id, old: sp, "new": name }));
+        }
+        function pencil(sp) {
+          var b = el("button", "chip edit", "✎");
+          b.title = "Rename " + sp;
+          b.onclick = function () { rename(sp); };
+          return b;
+        }
+        order.forEach(function (sp) {
+          if (order.length > 1) {
+            var c = el("button", "chip", sp);
+            c.appendChild(el("small", null, Math.round(100 * talk[sp] / total) + "%"));
+            c.title = "Show only " + sp + " (click again to show everyone)";
+            c.onclick = function () {
+              if (only[sp]) delete only[sp]; else only[sp] = true;
+              c.classList.toggle("on", !!only[sp]);
+              rows.forEach(function (r, i) { r.style.display = picked(data.segments[i]) ? "" : "none"; });
+            };
+            who.appendChild(c);
+          } else who.appendChild(el("span", null, sp));
+          who.appendChild(pencil(sp));
         });
         body.appendChild(who);
       }

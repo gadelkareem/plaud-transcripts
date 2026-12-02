@@ -270,6 +270,18 @@ The feature is off until `GDRIVE_FOLDER_ID` is set. Downloads are done by
   device label; searching for the label finds them.
 - Deleting a file in Drive does not remove it from the library.
 
+## Renaming speakers
+
+In the viewer, the ✎ button next to a speaker ("Speaker 1") asks for a name. Every line of that
+speaker in that recording changes, in the viewer and in the files (`library/data/t/<id>.js`
+and `library/transcripts/*.md`, so search and the MCP server see the name too). A name that
+already exists in the recording merges the two speakers. Names are per recording: "Speaker 1"
+in another recording is someone else. A small service in the sync container does the writing
+(nginx forwards `/api/rename`; its port is not published). It has no login, like the viewer:
+anyone who can open the viewer can rename. It does not work from a `library/index.html` opened
+as a file. Re-running speaker detection (a new `DIARIZE_VERSION`) or re-transcribing a
+recording starts over with "Speaker 1", ...
+
 ## Files
 
 Audio and transcript share a name, so they can be matched without the viewer:
