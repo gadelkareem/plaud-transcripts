@@ -35,7 +35,15 @@ The recordings in the screenshots are invented examples.
   speaker, play from any timestamp, copy a transcript as text. Recordings still being
   downloaded, transcribed or summarised are listed with their status, and the page
   refreshes itself. Light and dark mode.
-- **An MCP server**, so an AI assistant on the same machine can search the library.
+- **Recordings from other devices too (optional).** Audio files dropped in a Google Drive
+  folder (a phone's or an Apple Watch's voice memos, for example) are downloaded read-only
+  and handled like Plaud recordings: local transcript, speakers, title, summary, tags. They
+  keep the time they were recorded, and Apple Watch memos are labelled `watch`. See
+  [Google Drive folder](#google-drive-folder-optional).
+- **Name the speakers.** Rename "Speaker 1" to a person's name in the viewer; the
+  transcript files change with it. See [Renaming speakers](#renaming-speakers).
+- **An MCP server**, so an AI assistant can search the library: on the same machine, or
+  from another computer on the home network with a token.
 - **Hands-off.** Run it hourly; finished recordings are skipped, so each run only handles
   what is new.
 
