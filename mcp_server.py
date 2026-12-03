@@ -19,7 +19,8 @@ DATA_DIR = LIBRARY / "data"
 mcp = MCPServer(
     "plaud-library",
     instructions=(
-        "Local archive of the user's Plaud voice recordings with transcripts. "
+        "Local archive of the user's voice recordings with transcripts: from a Plaud recorder, "
+        "and from phone or watch voice memos added through a Google Drive folder. "
         "Start with library_overview or list_recordings (newest first, filter by date), "
         "use search_transcripts to find where something was said, then get_recording for the "
         "summary and get_transcript for the full text. Dates and times are the user's local time. "

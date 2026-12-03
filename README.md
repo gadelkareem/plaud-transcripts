@@ -1,8 +1,10 @@
 # Plaud transcripts
 
-A private, searchable library of everything you record with a [Plaud](https://plaud.ai)
-device. It downloads every recording from your Plaud account, gives each one a transcript,
-title, summary, tags and speaker labels, and serves them in a local web page.
+A private, searchable library of your voice recordings: everything you record with a
+[Plaud](https://plaud.ai) device, plus any audio you drop in a Google Drive folder (phone or
+watch voice memos, for example). It downloads every recording from your Plaud account and
+the Drive folder, gives each one a transcript, title, summary, tags and speaker labels, and
+serves them in a local web page and an MCP server.
 
 Everything except the download runs on your own machine with local models: no recording,
 transcript or summary is sent to any AI service.
