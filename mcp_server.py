@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MCP server (stdio) that lets an AI assistant explore the local Plaud library.
+"""MCP server (stdio) that lets an AI assistant explore the local recordings library.
 
 Read-only: it serves what sync.py saved under library/. It never talks to Plaud.
 Start it through mcp.sh so it runs in the project's conda environment.
@@ -17,7 +17,7 @@ LIBRARY = Path(os.environ.get("PLAUD_LIBRARY", ROOT / "library")).expanduser()
 DATA_DIR = LIBRARY / "data"
 
 mcp = MCPServer(
-    "plaud-library",
+    "recorder",
     instructions=(
         "Local archive of the user's voice recordings with transcripts: from a Plaud recorder, "
         "and from phone or watch voice memos added through a Google Drive folder. "

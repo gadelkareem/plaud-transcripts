@@ -1,4 +1,4 @@
-# Plaud transcripts on an always-on PC: hourly sync plus a viewer page.
+# Recorder on an always-on PC: hourly sync plus a viewer page.
 #   docker compose up -d --build
 # Settings go in a .env file next to this one (see README, Docker section).
 name: plaud

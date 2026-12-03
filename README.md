@@ -1,4 +1,4 @@
-# Plaud transcripts
+# Recorder
 
 A private, searchable library of your voice recordings: everything you record with a
 [Plaud](https://plaud.ai) device, plus any audio you drop in a Google Drive folder (phone or
@@ -359,7 +359,7 @@ It speaks MCP over stdio. On the Mac the command to start it is `mcp.sh`; most M
 take a config entry like this, with the full path:
 
 ```json
-{ "mcpServers": { "plaud-library": { "command": "/full/path/to/plaud_transcripts/mcp.sh" } } }
+{ "mcpServers": { "recorder": { "command": "/full/path/to/plaud_transcripts/mcp.sh" } } }
 ```
 
 ## Tests

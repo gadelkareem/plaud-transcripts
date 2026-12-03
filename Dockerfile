@@ -1,4 +1,4 @@
-# Plaud transcripts: hourly sync with local Whisper and a local LLM (CPU, portable engines).
+# Recorder: hourly sync with local Whisper and a local LLM (CPU, portable engines).
 FROM mambaorg/micromamba:2-debian12-slim
 
 COPY --chown=$MAMBA_USER:$MAMBA_USER environment.portable.yml /tmp/environment.yml

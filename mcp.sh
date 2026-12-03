@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the plaud-library MCP server (stdio) in the project's conda environment.
+# Start the recorder MCP server (stdio) in the project's conda environment.
 # Point an MCP client at this file; see README.md.
 set -euo pipefail
 cd "$(dirname "$0")"
