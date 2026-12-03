@@ -13,11 +13,11 @@ param(
 )
 Set-Location -LiteralPath $PSScriptRoot
 
-$EnvName = "plaud_transcripts"
+$EnvName = "recorder"
 $EnvFile = "environment.portable.yml"
 # Plaud's official CLI is used only for the browser login; pinned to a reviewed version.
 $PlaudCliVersion = if ($env:PLAUD_CLI_VERSION) { $env:PLAUD_CLI_VERSION } else { "0.3.15" }
-$Library = if ($env:PLAUD_LIBRARY) { $env:PLAUD_LIBRARY } else { Join-Path $PSScriptRoot "library" }
+$Library = if ($env:RECORDER_LIBRARY) { $env:RECORDER_LIBRARY } elseif ($env:PLAUD_LIBRARY) { $env:PLAUD_LIBRARY } else { Join-Path $PSScriptRoot "library" }
 $Log = Join-Path $Library "auto.log"
 if ($Unattended) { $env:NO_OPEN = "1"; $env:NO_LOGIN = "1" }
 if (-not $SyncArgs) { $SyncArgs = @() }
@@ -57,7 +57,7 @@ if (-not $Prefix) {
     $Prefix = Get-EnvPrefix
     if (-not $Prefix) { Die "conda environment '$EnvName' was not created." }
 }
-$Stamp = Join-Path $Prefix ".plaud_env_stamp"
+$Stamp = Join-Path $Prefix ".recorder_env_stamp"
 if (-not (Test-Path -LiteralPath $Stamp) -or (Get-Item -LiteralPath $EnvFile).LastWriteTime -gt (Get-Item -LiteralPath $Stamp).LastWriteTime) {
     if (Test-Path -LiteralPath $Stamp) {   # environment file changed
         Say "Updating conda environment '$EnvName' ..."

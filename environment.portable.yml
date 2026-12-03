@@ -1,6 +1,6 @@
 # Windows / Linux / Intel Mac (and the Docker image): same pipeline with portable engines
 # instead of MLX.
-name: plaud_transcripts
+name: recorder
 channels:
   - conda-forge
 dependencies:

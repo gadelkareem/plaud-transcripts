@@ -1,5 +1,5 @@
 # Tests only (CI and local): no speech or language models, no Plaud login, no network.
-name: plaud_transcripts_test
+name: recorder_test
 channels:
   - conda-forge
 dependencies:

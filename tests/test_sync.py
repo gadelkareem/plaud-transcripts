@@ -10,7 +10,7 @@ import sync
 
 def viewer_rows(library):
     text = (library / "data" / "index.js").read_text(encoding="utf-8")
-    return {r["id"]: r for r in json.loads(text.split("window.PLAUD_INDEX = ")[1].split(";\nwindow.PLAUD_BUILT")[0])}
+    return {r["id"]: r for r in json.loads(text.split("window.RECORDER_INDEX = ")[1].split(";\nwindow.RECORDER_BUILT")[0])}
 
 
 def recording(number, name):

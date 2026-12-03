@@ -142,7 +142,10 @@
 <script src="data/index.js"></script>
 <script>
 (function () {
-  var ITEMS = window.PLAUD_INDEX || [];
+  // An index.js written before the rename to Recorder uses the PLAUD_ names.
+  function indexRows() { return window.RECORDER_INDEX || window.PLAUD_INDEX || []; }
+  function builtAt() { return window.RECORDER_BUILT || window.PLAUD_BUILT || ""; }
+  var ITEMS = indexRows();
   var cache = {};      // id -> {segments, summary}
   var waiting = {};    // id -> [callbacks]
   var stale = {};      // id -> number; set when a recording changed, so its transcript is fetched again
@@ -167,7 +170,8 @@
   var $ = function (id) { return document.getElementById(id); };
 
   // Transcripts live in data/t/<id>.js so the page works when opened straight from disk.
-  window.__plaudTranscript = function (id, data) {
+  // Transcript files written before the rename call __plaudTranscript.
+  window.__recorderTranscript = window.__plaudTranscript = function (id, data) {
     cache[id] = data;
     (waiting[id] || []).forEach(function (cb) { cb(data); });
     delete waiting[id];
@@ -178,7 +182,7 @@
     waiting[id] = [cb];
     var s = document.createElement("script");
     s.src = "data/t/" + encodeURIComponent(id) + ".js" + (stale[id] ? "?v=" + stale[id] : "");
-    s.onerror = function () { window.__plaudTranscript(id, { segments: [], summary: "", missing: true }); };
+    s.onerror = function () { window.__recorderTranscript(id, { segments: [], summary: "", missing: true }); };
     document.head.appendChild(s);
   }
 
@@ -235,7 +239,7 @@
     if (!shown.length) list.appendChild(el("p", "empty", ITEMS.length ? "Nothing matches." : "No recordings yet. Run ./run.sh"));
     var hours = shown.reduce(function (a, it) { return a + (it.duration_ms || 0); }, 0) / 3600000;
     $("count").textContent = shown.length + " of " + ITEMS.length + " recordings · " + hours.toFixed(1) + " h" +
-      (window.PLAUD_BUILT ? " · last sync " + window.PLAUD_BUILT : "");
+      (builtAt() ? " · last sync " + builtAt() : "");
   }
 
   // The page state lives in the URL hash, so Back / Forward and copied links work.
@@ -578,12 +582,12 @@
   }
   function refresh() {
     if (document.hidden) return;
-    var built = window.PLAUD_BUILT, s = document.createElement("script");
+    var built = builtAt(), s =document.createElement("script");
     s.src = "data/index.js?t=" + Date.now();
     s.onerror = function () { s.remove(); };
     s.onload = function () {
       s.remove();
-      var fresh = window.PLAUD_INDEX || [], old = {}, changed = window.PLAUD_BUILT !== built;
+      var fresh = indexRows(), old = {}, changed = builtAt() !== built;
       ITEMS.forEach(function (it) { old[it.id] = stateOf(it); });
       fresh.forEach(function (it) {
         if (old[it.id] === stateOf(it)) return;

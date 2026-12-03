@@ -1,13 +1,13 @@
 # Recorder on an always-on PC: hourly sync plus a viewer page.
 #   docker compose up -d --build
 # Settings go in a .env file next to this one (see README, Docker section).
-name: plaud
+name: recorder
 
 services:
   sync:
     build: .
-    image: plaud-transcripts
-    container_name: plaud-sync
+    image: recorder
+    container_name: recorder-sync
     restart: unless-stopped
     # Plaud's login CLI makes the token folder readable by root only.
     user: root
@@ -37,8 +37,8 @@ services:
   # The library's MCP server over HTTP for other computers on the home network (README, MCP).
   # Off unless MCP_TOKEN is set in .env: without a token it exits at once.
   mcp:
-    image: plaud-transcripts
-    container_name: plaud-mcp
+    image: recorder
+    container_name: recorder-mcp
     restart: on-failure
     depends_on:
       - sync
@@ -55,7 +55,7 @@ services:
 
   viewer:
     image: nginx:1.29-alpine
-    container_name: plaud-viewer
+    container_name: recorder-viewer
     restart: unless-stopped
     ports:
       # This PC only by default. Never forward this port to the internet: there is no login.

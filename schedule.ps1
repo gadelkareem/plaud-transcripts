@@ -8,8 +8,8 @@
 # browser: if the Plaud login expires, library\auto.log says to run .\run.ps1 once.
 param([string]$Action = "", [int]$Minutes = 60)
 Set-Location -LiteralPath $PSScriptRoot
-$TaskName = "Plaud transcripts sync"
-$Library = if ($env:PLAUD_LIBRARY) { $env:PLAUD_LIBRARY } else { Join-Path $PSScriptRoot "library" }
+$TaskName = "Recorder sync"
+$Library = if ($env:RECORDER_LIBRARY) { $env:RECORDER_LIBRARY } elseif ($env:PLAUD_LIBRARY) { $env:PLAUD_LIBRARY } else { Join-Path $PSScriptRoot "library" }
 $Log = Join-Path $Library "auto.log"
 
 switch ($Action) {
@@ -24,7 +24,7 @@ switch ($Action) {
         $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable `
             -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Days 3)
         Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $repeat, $logon `
-            -Settings $settings -Description "Fetch new Plaud recordings and transcribe them." -Force | Out-Null
+            -Settings $settings -Description "Fetch new recordings and transcribe them." -Force | Out-Null
         Write-Host "Installed: runs every $Minutes minutes while you are logged on."
         Write-Host "Log: $Log"
     }

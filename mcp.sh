@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-ENV_NAME="plaud_transcripts"
+ENV_NAME="recorder"
 CONDA="${CONDA_EXE:-$(command -v conda 2>/dev/null || true)}"
 if [ -z "$CONDA" ] || [ ! -x "$CONDA" ]; then
   for base in "$HOME/anaconda3" "$HOME/miniconda3" "$HOME/miniforge3" \

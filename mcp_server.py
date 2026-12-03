@@ -13,7 +13,7 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 
 ROOT = Path(__file__).resolve().parent
-LIBRARY = Path(os.environ.get("PLAUD_LIBRARY", ROOT / "library")).expanduser()
+LIBRARY = Path(os.environ.get("RECORDER_LIBRARY") or os.environ.get("PLAUD_LIBRARY") or ROOT / "library").expanduser()
 DATA_DIR = LIBRARY / "data"
 
 mcp = MCPServer(

@@ -10,9 +10,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-LABEL="local.plaud-transcripts.sync"
+LABEL="local.recorder.sync"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-LIBRARY="${PLAUD_LIBRARY:-$PWD/library}"
+LIBRARY="${RECORDER_LIBRARY:-${PLAUD_LIBRARY:-$PWD/library}}"
 LOG="$LIBRARY/auto.log"
 DOMAIN="gui/$(id -u)"
 
@@ -37,7 +37,7 @@ case "${1:-}" in
   <dict>
     <key>NO_OPEN</key><string>1</string>
     <key>NO_LOGIN</key><string>1</string>
-    <key>PLAUD_LIBRARY</key><string>$LIBRARY</string>
+    <key>RECORDER_LIBRARY</key><string>$LIBRARY</string>
     <key>HF_HUB_DISABLE_PROGRESS_BARS</key><string>1</string>
   </dict>
   <key>StartInterval</key><integer>$((minutes * 60))</integer>

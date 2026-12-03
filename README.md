@@ -1,5 +1,7 @@
 # Recorder
 
+[![tests](https://github.com/gadelkareem/recorder/actions/workflows/tests.yml/badge.svg)](https://github.com/gadelkareem/recorder/actions/workflows/tests.yml)
+
 A private, searchable library of your voice recordings: everything you record with a
 [Plaud](https://plaud.ai) device, plus any audio you drop in a Google Drive folder (phone or
 watch voice memos, for example). It downloads every recording from your Plaud account and
@@ -12,6 +14,8 @@ transcript or summary is sent to any AI service.
 ![The library: every recording in a sortable table, with search, filters and tags](docs/library.png)
 
 ![A recording: audio player, summary, speakers, and the transcript with timestamps](docs/transcript.png)
+
+![A Watch voice memo imported from Google Drive and transcribed locally](docs/watch-memo.png)
 
 <details>
 <summary>Dark mode</summary>
@@ -71,7 +75,7 @@ apart from the calls to Plaud.
 
 That one command:
 
-1. Creates the `plaud_transcripts` conda environment from `environment.yml` (first run only).
+1. Creates the `recorder` conda environment from `environment.yml` (first run only).
 2. Logs in to Plaud if there is no saved login: your browser opens, you approve once.
 3. Downloads the audio of every recording into `library/audio/`.
 4. Saves a transcript for each into `library/transcripts/`. Plaud's own transcript is
@@ -103,22 +107,23 @@ notification to run `./run.sh` once by hand. Only one run happens at a time, so 
 
 ## Docker (always-on PC)
 
-Two containers: `plaud-sync` checks Plaud every hour and does all the work on the CPU
-with the portable engines (`faster-whisper`, `llama.cpp`, `sherpa-onnx`); `plaud-viewer`
-serves the library page. Only Docker Desktop is needed; nothing else is installed on the PC.
+Three containers: `recorder-sync` checks Plaud (and the Google Drive folder, if set) every
+hour and does all the work on the CPU with the portable engines (`faster-whisper`,
+`llama.cpp`, `sherpa-onnx`); `recorder-viewer` serves the library page; `recorder-mcp`
+serves the MCP tools on the home network (off without `MCP_TOKEN`). Only Docker Desktop is needed; nothing else is installed on the PC.
 
 ```
 powershell -ExecutionPolicy Bypass -File .\login.ps1   # once: Plaud login, opens a link
 docker compose up -d --build                           # start (and after code changes)
-docker logs -f plaud-sync                              # watch a run
+docker logs -f recorder-sync                           # watch a run
 ```
 
 - Viewer: <http://127.0.0.1:8765>. It has no login, so never forward it to the internet.
 - `login.ps1` runs Plaud's login CLI in a throwaway Node container and saves the token in
-  `%USERPROFILE%\.plaud`, which `plaud-sync` mounts. When the log says `LOGIN EXPIRED`,
+  `%USERPROFILE%\.plaud`, which `recorder-sync` mounts. When the log says `LOGIN EXPIRED`,
   run it again.
-- Models are downloaded once into the `plaud_models` volume (about 7 GB) and survive rebuilds.
-- Both containers restart with Docker (`restart: unless-stopped`). Docker Desktop must be set
+- Models are downloaded once into the `recorder_models` volume (about 7 GB) and survive rebuilds.
+- The containers restart with Docker (`restart: unless-stopped`). Docker Desktop must be set
   to start at sign-in, and the PC must sign in by itself after a reboot.
 - Each run is also logged to `library\auto.log`.
 
@@ -140,7 +145,7 @@ MCP server for an AI assistant on the same PC (the container must be running). G
 MCP client this command:
 
 ```
-docker exec -i plaud-sync python mcp_server.py
+docker exec -i recorder-sync python mcp_server.py
 ```
 
 MCP from another computer on the home network: the `mcp` service in `docker-compose.yml`
@@ -212,7 +217,7 @@ and carries on.
 
 | Environment variable | Purpose |
 | --- | --- |
-| `PLAUD_LIBRARY` | Where to put the library (default `./library`). |
+| `RECORDER_LIBRARY` | Where to put the library (default `./library`; the old name `PLAUD_LIBRARY` still works). |
 | `PLAUD_REGION` | Sent as `x-pld-region` if your account needs it. |
 | `WHISPER_MODEL`, `WHISPER_LANGUAGE` | Defaults for `--model` / `--language`. |
 | `SUMMARY_MODEL` | Default for `--summary-model` (`mlx-community/Qwen2.5-14B-Instruct-4bit`). |
@@ -359,7 +364,7 @@ It speaks MCP over stdio. On the Mac the command to start it is `mcp.sh`; most M
 take a config entry like this, with the full path:
 
 ```json
-{ "mcpServers": { "recorder": { "command": "/full/path/to/plaud_transcripts/mcp.sh" } } }
+{ "mcpServers": { "recorder": { "command": "/full/path/to/recorder/mcp.sh" } } }
 ```
 
 ## Tests
@@ -369,7 +374,7 @@ every push to `main` and on pull requests.
 
 ```sh
 conda env create -f environment.test.yml
-conda run -n plaud_transcripts_test python -m pytest tests
+conda run -n recorder_test python -m pytest tests
 ```
 
 ## Limits

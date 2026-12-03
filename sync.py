@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-LIBRARY = Path(os.environ.get("PLAUD_LIBRARY", ROOT / "library")).expanduser()
+LIBRARY = Path(os.environ.get("RECORDER_LIBRARY") or os.environ.get("PLAUD_LIBRARY") or ROOT / "library").expanduser()
 AUDIO_DIR = LIBRARY / "audio"
 TEXT_DIR = LIBRARY / "transcripts"
 DATA_DIR = LIBRARY / "data"
@@ -51,7 +51,7 @@ else:
         "SUMMARY_MODEL", "bartowski/Qwen2.5-7B-Instruct-GGUF:Qwen2.5-7B-Instruct-Q4_K_M.gguf"
     )
 MIN_SUMMARY_CHARS = 300  # shorter transcripts are their own summary
-USER_AGENT = "plaud-transcripts/1.0"
+USER_AGENT = "recorder/1.0"
 EXIT_AUTH = 2
 
 
@@ -355,7 +355,7 @@ def write_transcript(entry: dict, segments: list[dict], summary: str) -> None:
     (TEXT_DIR / f"{entry['base']}.md").write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
     payload = json.dumps({"segments": segments, "summary": summary}, ensure_ascii=False)
     (DATA_DIR / "t" / f"{entry['id']}.js").write_text(
-        f"window.__plaudTranscript({json.dumps(entry['id'])}, {payload});\n",
+        f"window.__recorderTranscript({json.dumps(entry['id'])}, {payload});\n",
         encoding="utf-8",
     )
     entry["transcript"] = f"transcripts/{entry['base']}.md"
@@ -425,8 +425,8 @@ def build_viewer(manifest: dict) -> None:
                 row["progress"] = doing
         tmp = DATA_DIR / "index.js.tmp"
         tmp.write_text(
-            "window.PLAUD_INDEX = " + json.dumps(rows, ensure_ascii=False) + ";\n"
-            f"window.PLAUD_BUILT = {json.dumps(datetime.now().astimezone().strftime('%Y-%m-%d %H:%M'))};\n",
+            "window.RECORDER_INDEX = " + json.dumps(rows, ensure_ascii=False) + ";\n"
+            f"window.RECORDER_BUILT = {json.dumps(datetime.now().astimezone().strftime('%Y-%m-%d %H:%M'))};\n",
             encoding="utf-8",
         )
         os.replace(tmp, DATA_DIR / "index.js")  # the viewer never reads a half-written file

@@ -9,7 +9,7 @@ import pytest
 
 # Before the project is imported: never fall back to the real library or login.
 _scratch = tempfile.mkdtemp()
-os.environ["PLAUD_LIBRARY"] = _scratch
+os.environ["RECORDER_LIBRARY"] = _scratch
 os.environ["PLAUD_TOKEN_FILE"] = str(Path(_scratch) / "tokens.json")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-LIBRARY = Path(os.environ.get("PLAUD_LIBRARY", ROOT / "library"))
+LIBRARY = Path(os.environ.get("RECORDER_LIBRARY") or os.environ.get("PLAUD_LIBRARY") or ROOT / "library")
 LOG = LIBRARY / "auto.log"
 INTERVAL = max(60, int(os.environ.get("SYNC_INTERVAL", "3600")))
 ARGS = shlex.split(os.environ.get("SYNC_ARGS", ""))

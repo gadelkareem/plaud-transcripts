@@ -53,7 +53,7 @@ def model_dir() -> Path:
 def _fetch(url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
-    req = urllib.request.Request(url, headers={"User-Agent": "plaud-transcripts/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "recorder/1.0"})
     with urllib.request.urlopen(req, timeout=120) as res, open(part, "wb") as fh:
         shutil.copyfileobj(res, fh, 1024 * 1024)
     os.replace(part, dest)

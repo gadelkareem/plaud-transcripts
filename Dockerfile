@@ -10,7 +10,7 @@ RUN mkdir -p /models /plaud /rclone /app/library && chown -R $MAMBA_USER:$MAMBA_
 USER $MAMBA_USER
 
 ENV HF_HOME=/models \
-    PLAUD_LIBRARY=/app/library \
+    RECORDER_LIBRARY=/app/library \
     PLAUD_TOKEN_FILE=/plaud/tokens.json \
     RCLONE_CONFIG=/rclone/rclone.conf \
     NO_OPEN=1 \

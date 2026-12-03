@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-ENV_NAME="plaud_transcripts"
+ENV_NAME="recorder"
 # Plaud's official CLI is used only for the browser login; pinned to a reviewed version.
 PLAUD_CLI_VERSION="${PLAUD_CLI_VERSION:-0.3.15}"
 
@@ -31,10 +31,10 @@ if ! "$CONDA" env list | awk '{print $1}' | grep -qx "$ENV_NAME"; then
   "$CONDA" env create -f environment.yml
 fi
 ENV_PREFIX="$("$CONDA" env list | awk -v name="$ENV_NAME" '$1 == name { print $NF }')"
-if [ environment.yml -nt "$ENV_PREFIX/.plaud_env_stamp" ]; then   # environment.yml changed
+if [ environment.yml -nt "$ENV_PREFIX/.recorder_env_stamp" ]; then   # environment.yml changed
   echo "Updating conda environment '$ENV_NAME' ..."
   "$CONDA" env update -n "$ENV_NAME" -f environment.yml
-  touch "$ENV_PREFIX/.plaud_env_stamp"
+  touch "$ENV_PREFIX/.recorder_env_stamp"
 fi
 export PATH="$ENV_PREFIX/bin:$PATH"   # the env's python and ffmpeg
 PY="$ENV_PREFIX/bin/python"
@@ -43,7 +43,7 @@ PY="$ENV_PREFIX/bin/python"
 login() {
   if [ -n "${NO_LOGIN:-}" ]; then   # unattended run: nobody is there to approve in the browser
     command -v osascript >/dev/null 2>&1 && osascript -e \
-      'display notification "Plaud login expired. Run ./run.sh once to log in again." with title "Plaud transcripts"' || true
+      'display notification "Plaud login expired. Run ./run.sh once to log in again." with title "Recorder"' || true
     die "Plaud login is missing or expired. Run ./run.sh by hand once to log in."
   fi
   command -v npx >/dev/null 2>&1 || die "npx (Node.js) is needed once for the Plaud login."
@@ -56,7 +56,7 @@ login() {
 case " $* " in *" --help "*|*" -h "*) exec "$PY" sync.py --help ;; esac
 
 # --- one run at a time (a scheduled run and a manual one must not overlap) ------
-LIBRARY="${PLAUD_LIBRARY:-$PWD/library}"
+LIBRARY="${RECORDER_LIBRARY:-${PLAUD_LIBRARY:-$PWD/library}}"
 LOCK="$LIBRARY/.run.lock"
 mkdir -p "$LIBRARY"
 if ! mkdir "$LOCK" 2>/dev/null; then

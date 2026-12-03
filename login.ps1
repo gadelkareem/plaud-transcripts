@@ -20,7 +20,7 @@ docker run --rm -it --name plaud-login `
     node:22-alpine node /login-forward.js
 if ($LASTEXITCODE -ne 0) { Write-Host "Login did not finish (exit code $LASTEXITCODE)."; exit 1 }
 
-if (docker ps -q --filter "name=^plaud-sync$") {
+if (docker ps -q --filter "name=^recorder-sync$") {
     Write-Host "Checking the login from the sync container ..."
-    docker exec plaud-sync python sync.py --check-auth
+    docker exec recorder-sync python sync.py --check-auth
 }

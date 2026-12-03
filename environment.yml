@@ -1,4 +1,4 @@
-name: plaud_transcripts
+name: recorder
 channels:
   - conda-forge
 dependencies:
